@@ -1,0 +1,56 @@
+# Local stack: Postgres, SeaweedFS (S3-compatible storage), migrations, API, worker.
+#   cp .env.example .env   # then set ANTHROPIC_API_KEY
+#   docker compose up --build
+# API: http://localhost:8080   S3 endpoint for browser uploads: http://localhost:8333
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: initsaja
+      POSTGRES_PASSWORD: initsaja
+      POSTGRES_DB: initsaja
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U initsaja"]
+      interval: 2s
+      retries: 30
+
+  # Local S3-compatible storage. SeaweedFS stands in for S3/R2 here because
+  # MinIO no longer publishes community Docker images. Credentials are in
+  # deploy/seaweedfs-s3.json and match .env.example.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -master.volumeSizeLimitMB=1024
+    ports: ["8333:8333"]
+    volumes:
+      - s3data:/data
+      - ./deploy/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  migrate:
+    build: .
+    command: ["migrate"]
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+      s3: { condition: service_started }
+    restart: on-failure:10   # retries until storage is ready to create the bucket
+
+  api:
+    build: .
+    command: ["api"]
+    env_file: .env
+    ports: ["8080:8080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    build: .
+    command: ["worker"]
+    env_file: .env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  s3data:
