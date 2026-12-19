@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "initsaja",
+      "credentials": [{ "accessKey": "initsaja", "secretKey": "initsaja-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+.env
+/initsaja
+/bin/
+*.test
+coverage.out
